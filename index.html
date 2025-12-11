@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Thiệp Tết — Thư nằm trong phong bì</title>
+<style>
+  :root{
+    --w:420px; --h:240px;
+    --accent:#d64545; --accent-dark:#b53a3a;
+    --paper:#fffef8; --gold:#d4af37;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    min-height:100vh;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background: linear-gradient(180deg,#fffdf8,#fff7f2);
+    font-family:"Times New Roman", serif;
+    padding:20px;
+    overflow:hidden;
+  }
+
+  /* pháo hoa canvas */
+  #fx{ position:fixed; inset:0; z-index:1; pointer-events:none; }
+
+  /* wrapper để canh giữa */
+  .wrap{ position:relative; width:var(--w); height:calc(var(--h) + 160px); display:flex; align-items:flex-start; justify-content:center; z-index:10; }
+
+  /* phong bì: chứa flap + letter */
+  .envelope{
+    width:var(--w);
+    height:var(--h);
+    background:var(--accent);
+    border-radius:12px;
+    position:relative;
+    box-shadow:0 18px 40px rgba(0,0,0,0.18);
+    cursor:pointer;
+    overflow:hidden; /* CHÍNH YẾU: che toàn bộ nội dung con vượt ra */
+    transform-style:preserve-3d;
+  }
+
+  /* nắp phong bì */
+  .flap{
+    position:absolute;
+    inset:0;
+    background:var(--accent-dark);
+    clip-path:polygon(0 0,100% 0,50% 100%);
+    transform-origin:top;
+    transition: transform .75s cubic-bezier(.2,.9,.2,1);
+    z-index:30;
+  }
+
+  /* LÁ THƯ: PHẢI LÀ CHILD CỦA .envelope để bị overflow:hidden */
+  .letter{
+    position:absolute;
+    left:50%;
+    width:86%;
+    height:86%;
+    transform:translateX(-50%) translateY(100%); /* 100% kéo hoàn toàn xuống (ẩn) */
+    bottom:0; /* base */
+    background:var(--paper);
+    border-radius:10px;
+    border:3px solid var(--gold);
+    padding:18px;
+    box-shadow:0 10px 25px rgba(0,0,0,0.12);
+    transition: transform .9s cubic-bezier(.2,.9,.2,1);
+    z-index:10;
+    color:#333;
+    overflow:auto;
+  }
+
+  /* trạng thái mở: lật flap & kéo letter lên (vẫn trong vùng envelope nhưng lộ ra) */
+  .envelope.open .flap{ transform: rotateX(180deg); z-index:5; }
+  .envelope.open .letter{ transform: translateX(-50%) translateY(-30%); z-index:60; }
+
+  /* nút mở */
+  #openBtn{
+    position:fixed; top:18px; left:50%; transform:translateX(-50%);
+    background:var(--accent); color:#fff; padding:10px 16px; border-radius:10px; border:0; cursor:pointer; z-index:120;
+    font-weight:800;
+  }
+
+  /* petals */
+  .petal{ position:fixed; top:-20px; font-size:18px; pointer-events:none; animation:fall linear forwards; z-index:50;}
+  @keyframes fall{ to{ transform: translateY(110vh) rotate(360deg); opacity:0 } }
+
+  @media (max-width:520px){
+    :root{ --w:86vw; --h:56vw }
+    .wrap{ height: calc(var(--h) + 180px) }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="fx"></canvas>
+
+<button id="openBtn" aria-expanded="false">🧧 MỞ THƯ 🧧</button>
+
+<div class="wrap">
+  <!-- envelope chứa cả flap và letter -->
+  <div class="envelope" id="env" tabindex="0" aria-label="Phong bì Tết - nhấn để mở">
+    <div class="flap" id="flap" aria-hidden="true"></div>
+
+    <!-- CHÚ Ý: letter nằm bên trong .envelope để overflow:hidden hoạt động -->
+    <div class="letter" id="letter" role="article" aria-label="Lời chúc">
+      <h3 style="text-align:center;margin-top:0">Gửi Thầy Cô Khoa Kinh Tế</h3>
+
+      <p>
+        Nhân dịp Xuân Bính Ngọ 2026, CLB P.E CREW xin gửi lời tri ân sâu sắc đến Thầy Cô.
+        Kính chúc Thầy Cô dồi dào sức khỏe, an khang thịnh vượng và luôn tràn đầy niềm vui.
+      </p>
+
+      <p>
+        Chúng em vô cùng biết ơn sự tận tâm, nhiệt huyết và chỉ bảo tận tình của Thầy Cô.
+        Những bài học và kinh nghiệm Thầy Cô trao truyền là hành trang quý giá cho chúng em.
+      </p>
+
+      <p>
+        Kính chúc Thầy Cô một năm mới tràn đầy may mắn, thành công và nhiều niềm vui mới.
+      </p>
+
+      <p style="text-align:right;font-weight:800;margin-top:8px">Thân mến,<br>CLB P.E CREW</p>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ===== hoa rơi nhẹ và pháo hoa nhẹ ===== */
+(function(){
+  // open button & envelope logic
+  const env = document.getElementById('env');
+  const openBtn = document.getElementById('openBtn');
+  const letter = document.getElementById('letter');
+  let opened = false, locked = false;
+
+  function openEnvelope(){
+    if(locked || opened) return;
+    locked = true;
+    opened = true;
+    env.classList.add('open');
+    openBtn.style.display = 'none';
+    setTimeout(()=> locked = false, 800);
+
+    // small bursts of fireworks
+    for(let i=0;i<4;i++){
+      setTimeout(()=> fireBurst(window.innerWidth*0.4 + Math.random()*200, window.innerHeight*0.2 + Math.random()*80), i*200);
+    }
+  }
+  function closeEnvelope(){
+    if(locked || !opened) return;
+    locked = true;
+    opened = false;
+    env.classList.remove('open');
+    openBtn.style.display = 'inline-block';
+    setTimeout(()=> locked = false, 800);
+  }
+  function toggle(e){
+    if(e && e.target && letter.contains(e.target)) return; // click inside letter do nothing
+    opened ? closeEnvelope() : openEnvelope();
+  }
+
+  env.addEventListener('click', toggle);
+  openBtn.addEventListener('click', openEnvelope);
+  env.addEventListener('keydown', e=> { if(e.key==='Enter' || e.key===' ') { e.preventDefault(); toggle(); } });
+
+  // Petals
+  function spawnPetal(){
+    const el = document.createElement('div');
+    el.className = 'petal';
+    el.textContent = '🌸';
+    el.style.left = (Math.random()*100) + 'vw';
+    el.style.animationDuration = (4 + Math.random()*3) + 's';
+    document.body.appendChild(el);
+    setTimeout(()=> { try{ el.remove(); }catch(e){} }, 8000);
+  }
+  setInterval(spawnPetal, 700);
+
+  // FIREWORKS canvas
+  const fx = document.getElementById('fx');
+  const ctx = fx.getContext ? fx.getContext('2d') : null;
+  function resize(){ if(!ctx) return; fx.width = innerWidth; fx.height = innerHeight; }
+  window.addEventListener('resize', resize);
+  resize();
+
+  let particles = [];
+  function fireBurst(x,y){
+    if(!ctx) return;
+    const colors = ['#ff6b6b','#ffd166','#4dd59b','#6ec8ff','#ff8ad1','#ffd700'];
+    for(let i=0;i<32;i++){
+      const angle = Math.random()*Math.PI*2;
+      const speed = 1 + Math.random()*3;
+      particles.push({
+        x,y,
+        vx: Math.cos(angle)*speed,
+        vy: Math.sin(angle)*speed,
+        life: 40 + Math.random()*30,
+        decay: 0.02 + Math.random()*0.03,
+        color: colors[Math.floor(Math.random()*colors.length)],
+        r: 1 + Math.random()*2
+      });
+    }
+  }
+  function anim(){
+    if(!ctx){ requestAnimationFrame(anim); return; }
+    ctx.clearRect(0,0,fx.width,fx.height);
+    for(let i=particles.length-1;i>=0;i--){
+      const p = particles[i];
+      p.x += p.vx; p.y += p.vy; p.vy += 0.03; p.life -= p.decay;
+      if(p.life <= 0){ particles.splice(i,1); continue; }
+      ctx.globalAlpha = Math.max(p.life/70,0);
+      ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(anim);
+  }
+  anim();
+
+  // helpful console hint
+  console.log('Thiệp sẵn sàng. Nhấn hoặc Enter để mở phong bì.');
+})();
+</script>
+
+</body>
+</html>
